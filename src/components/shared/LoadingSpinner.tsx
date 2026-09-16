@@ -1,21 +1,25 @@
-import { Loader2 } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { IndicadorCarregamento } from "@/components/shared/IndicadorCarregamento";
 
-interface LoadingSpinnerProps {
-  className?: string
-  size?: 'sm' | 'md' | 'lg'
+interface PropriedadesCarregadorLegado {
+  className?: string;
+  size?: "sm" | "md" | "lg";
 }
 
-export function LoadingSpinner({ className, size = 'md' }: LoadingSpinnerProps) {
-  const sizeClasses = {
-    sm: 'h-4 w-4',
-    md: 'h-8 w-8',
-    lg: 'h-12 w-12',
-  }
+const TAMANHOS_LEGADOS = {
+  sm: "pequeno",
+  md: "medio",
+  lg: "grande",
+} as const;
 
+/** @deprecated Use `IndicadorCarregamento` nos módulos novos. */
+export function LoadingSpinner({
+  className,
+  size = "md",
+}: PropriedadesCarregadorLegado) {
   return (
-    <div className="flex items-center justify-center p-8">
-      <Loader2 className={cn('animate-spin text-primary', sizeClasses[size], className)} />
-    </div>
-  )
+    <IndicadorCarregamento
+      className={className}
+      tamanho={TAMANHOS_LEGADOS[size]}
+    />
+  );
 }
