@@ -11,7 +11,6 @@ export interface AudicaoSubmissionInput {
   instrumentos?: string[] | string;
   outro_instrumento?: string;
   encontro_deus?: string;
-  data_encontro?: string;
   escola_lideres?: string;
   data_escola?: string;
   celula?: string;
@@ -74,7 +73,6 @@ const audicaoAllowedFields = [
   "instrumentos",
   "outro_instrumento",
   "encontro_deus",
-  "data_encontro",
   "escola_lideres",
   "data_escola",
   "celula",

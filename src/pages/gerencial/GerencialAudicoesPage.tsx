@@ -8,7 +8,6 @@ import {
   Sparkles,
   CheckCircle2,
   Clock3,
-  Eye,
   Download,
   Video,
   Trash2,
@@ -17,12 +16,30 @@ import {
   ClipboardList,
   ArrowUpRight,
   MessageCircle,
+  CalendarDays,
+  Church,
+  MapPin,
+  Music2,
+  Phone,
+  UserRound,
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
 import {
   Dialog,
   DialogContent,
@@ -64,9 +81,7 @@ const questionLabels: Array<{ key: keyof AudicaoSubmission; label: string }> = [
   { key: "instrumentos", label: "Instrumentos" },
   { key: "outro_instrumento", label: "Outro instrumento" },
   { key: "encontro_deus", label: "Como foi o encontro com Deus?" },
-  { key: "data_encontro", label: "Data do encontro" },
   { key: "escola_lideres", label: "Escola de líderes" },
-  { key: "data_escola", label: "Data da escola" },
   { key: "celula", label: "Célula" },
   { key: "celula_info", label: "Detalhes da célula" },
   { key: "tempo_igreja", label: "Tempo na igreja" },
@@ -84,11 +99,64 @@ const questionLabels: Array<{ key: keyof AudicaoSubmission; label: string }> = [
   { key: "vida_devocional", label: "Vida devocional" },
   { key: "vida_devocional_duvidas", label: "Dúvidas sobre vida devocional" },
   { key: "video_metodo", label: "Método de envio do vídeo" },
-  { key: "observacoes_video", label: "Observações do vídeo" },
+
   { key: "declaracao", label: "Declaração" },
   { key: "assinatura", label: "Assinatura" },
   { key: "status", label: "Status" },
   { key: "analise", label: "Análise" },
+];
+
+type ReviewTab = "dados" | "formulario" | "analise";
+
+const formSections: Array<{
+  title: string;
+  description: string;
+  keys: Array<keyof AudicaoSubmission>;
+}> = [
+  {
+    title: "Jornada na igreja",
+    description: "Caminho do candidato no M12 e vínculo com a igreja.",
+    keys: [
+      "encontro_deus",
+      "escola_lideres",
+      "celula",
+      "celula_info",
+      "tempo_igreja",
+      "endereco",
+      "mensagem",
+    ],
+  },
+  {
+    title: "Experiência musical",
+    description: "Chamado, prática e preparo para servir no louvor.",
+    keys: [
+      "ministerio",
+      "instrumentos",
+      "outro_instrumento",
+      "chamado",
+      "tempo_experiencia",
+      "nivel",
+      "leitura",
+      "experiencia_anterior",
+      "experiencia_detalhes",
+    ],
+  },
+  {
+    title: "Disponibilidade e compromisso",
+    description: "Rotina, compromisso com os cultos e vida devocional.",
+    keys: [
+      "disponibilidade",
+      "compromisso_cultos",
+      "compromisso_obs",
+      "vida_devocional",
+      "vida_devocional_duvidas",
+    ],
+  },
+  {
+    title: "Confirmação",
+    description: "Declaração e assinatura enviadas pelo candidato.",
+    keys: ["declaracao", "assinatura"],
+  },
 ];
 
 const formatAnswer = (value: unknown) => {
@@ -97,6 +165,40 @@ const formatAnswer = (value: unknown) => {
   if (typeof value === "boolean") return value ? "Sim" : "Não";
   return String(value);
 };
+
+const hasAnswer = (value: unknown) =>
+  value !== null &&
+  value !== undefined &&
+  value !== "" &&
+  (!Array.isArray(value) || value.length > 0);
+
+const getSubmissionDate = (createdAt: string) =>
+  new Intl.DateTimeFormat("pt-BR", {
+    dateStyle: "long",
+    timeStyle: "short",
+  }).format(new Date(createdAt));
+
+function DetailItem({
+  icon: Icon,
+  label,
+  value,
+}: {
+  icon: typeof Mail;
+  label: string;
+  value: string;
+}) {
+  return (
+    <div className="flex gap-3 rounded-xl border bg-background p-3">
+      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+      <div className="min-w-0">
+        <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+          {label}
+        </p>
+        <p className="mt-1 break-words text-sm font-medium">{value}</p>
+      </div>
+    </div>
+  );
+}
 
 const isDirectVideoUrl = (value?: string | null) => {
   if (!value) return false;
@@ -173,9 +275,7 @@ export function GerencialAudicoesPage() {
   const [analysisText, setAnalysisText] = useState("");
   const [videoPreviewUrl, setVideoPreviewUrl] = useState<string | null>(null);
   const [videoLoading, setVideoLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<
-    "dados" | "formulario" | "analise"
-  >("dados");
+  const [activeTab, setActiveTab] = useState<ReviewTab>("dados");
   const [updating, setUpdating] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [settingsUpdating, setSettingsUpdating] = useState<
@@ -683,6 +783,10 @@ export function GerencialAudicoesPage() {
                       <span>
                         {selected.telefone || "Telefone não informado"}
                       </span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays className="h-3.5 w-3.5" />
+                        Enviado em {getSubmissionDate(selected.created_at)}
+                      </span>
                     </div>
                   </div>
                   <Badge
@@ -693,73 +797,72 @@ export function GerencialAudicoesPage() {
                 </div>
               </DialogHeader>
 
-              <div className="space-y-6 px-4 pb-6 pt-4 sm:px-6">
-                <div className="grid grid-cols-3 gap-1 rounded-xl border bg-muted/50 p-1">
-                  {[
-                    { key: "dados", label: "Dados", icon: FileText },
-                    { key: "formulario", label: "Formulário", icon: Eye },
-                    { key: "analise", label: "Análise", icon: CheckCircle2 },
-                  ].map(({ key, label, icon: Icon }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setActiveTab(key as "dados" | "formulario" | "analise")
-                      }
-                      className={[
-                        "inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm transition",
-                        activeTab === key
-                          ? "bg-background font-semibold text-primary shadow-sm"
-                          : "text-muted-foreground hover:bg-background/70 hover:text-foreground",
-                      ].join(" ")}
-                    >
-                      <Icon className="h-4 w-4" />
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              <Tabs
+                value={activeTab}
+                onValueChange={(value) => setActiveTab(value as ReviewTab)}
+                className="space-y-6 px-4 pb-6 pt-4 sm:px-6"
+              >
+                <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border bg-muted/50 p-1">
+                  <TabsTrigger value="dados" className="gap-2 rounded-lg py-2.5">
+                    <UserRound className="h-4 w-4" />
+                    Resumo
+                  </TabsTrigger>
+                  <TabsTrigger value="formulario" className="gap-2 rounded-lg py-2.5">
+                    <FileText className="h-4 w-4" />
+                    Formulário
+                  </TabsTrigger>
+                  <TabsTrigger value="analise" className="gap-2 rounded-lg py-2.5">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Decisão
+                  </TabsTrigger>
+                </TabsList>
 
-                {activeTab === "dados" && (
+                <TabsContent value="dados" className="mt-0">
                   <div className="grid gap-4 md:grid-cols-2">
-                    <div className="space-y-3 rounded-xl border bg-muted/30 p-4">
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                          Contato
-                        </p>
-                        <p className="mt-1 font-medium">{selected.email}</p>
-                      </div>
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                          Telefone
-                        </p>
-                        <p className="mt-1 font-medium">
-                          {selected.telefone || "—"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                          Ministério
-                        </p>
-                        <p className="mt-1 font-medium">
-                          {selected.ministerio || "—"}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                          Status
-                        </p>
+                    <div className="rounded-xl border bg-muted/30 p-4">
+                      <div className="mb-3 flex items-center justify-between">
+                        <div>
+                          <p className="text-sm font-semibold">Visão rápida</p>
+                          <p className="text-xs text-muted-foreground">
+                            Dados úteis para a primeira leitura.
+                          </p>
+                        </div>
                         <Badge
                           className={[
-                            "mt-1 border",
+                            "border",
                             statusStyles[getDisplayStatus(selected.status)],
                           ].join(" ")}
                         >
-                          {getDisplayStatus(selected.status) === "aprovado"
-                            ? "Aprovado"
-                            : getDisplayStatus(selected.status) === "reprovado"
-                              ? "Reprovado"
-                              : "Pendente"}
+                          {statusLabels[getDisplayStatus(selected.status)]}
                         </Badge>
+                      </div>
+                      <div className="grid gap-2 sm:grid-cols-2">
+                        <DetailItem icon={Mail} label="E-mail" value={selected.email} />
+                        <DetailItem
+                          icon={Phone}
+                          label="Telefone"
+                          value={selected.telefone || "Não informado"}
+                        />
+                        <DetailItem
+                          icon={Music2}
+                          label="Ministério"
+                          value={selected.ministerio || "Não informado"}
+                        />
+                        <DetailItem
+                          icon={Church}
+                          label="Tempo na igreja"
+                          value={selected.tempo_igreja || "Não informado"}
+                        />
+                        <DetailItem
+                          icon={MapPin}
+                          label="Célula"
+                          value={selected.celula_info || selected.celula || "Não informado"}
+                        />
+                        <DetailItem
+                          icon={UserRound}
+                          label="Encontro com Deus"
+                          value={selected.encontro_deus || "Não informado"}
+                        />
                       </div>
                     </div>
 
@@ -830,54 +933,78 @@ export function GerencialAudicoesPage() {
                       )}
                     </div>
                   </div>
-                )}
+                </TabsContent>
 
-                {activeTab === "formulario" && (
-                  <div className="rounded-xl border p-4">
-                    <p className="mb-3 text-sm font-semibold">
-                      Resposta do formulário
-                    </p>
-                    <div className="space-y-3 text-sm">
-                      {questionLabels.map((question) => {
-                        const value = selected[question.key];
-                        if (
-                          question.key === "analise" ||
-                          question.key === "status"
-                        )
-                          return null;
-                        if (question.key === "video_link" && !value)
-                          return null;
+                <TabsContent value="formulario" className="mt-0">
+                  <div className="rounded-xl border bg-muted/20 p-4 sm:p-5">
+                    <div className="mb-4">
+                      <p className="text-sm font-semibold">Respostas organizadas</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Abra apenas o grupo necessário para manter a análise focada.
+                      </p>
+                    </div>
+                    <Accordion type="multiple" defaultValue={["Experiência musical"]}>
+                      {formSections.map((section) => {
+                        const answers = section.keys
+                          .map((key) => ({
+                            key,
+                            label: questionLabels.find((question) => question.key === key)?.label,
+                            value: selected[key],
+                          }))
+                          .filter((answer) => answer.label && hasAnswer(answer.value));
+
+                        if (answers.length === 0) return null;
 
                         return (
-                          <div
-                            key={question.key}
-                            className="border-b border-border pb-2 last:border-b-0 last:pb-0"
-                          >
-                            <p className="text-xs uppercase tracking-[0.18em] text-muted-foreground">
-                              {question.label}
-                            </p>
-                            <p className="mt-1 break-words text-foreground">
-                              {formatAnswer(value)}
-                            </p>
-                          </div>
+                          <AccordionItem key={section.title} value={section.title}>
+                            <AccordionTrigger className="text-left no-underline hover:no-underline">
+                              <span>
+                                <span className="block font-semibold">{section.title}</span>
+                                <span className="mt-1 block text-xs font-normal text-muted-foreground">
+                                  {section.description} · {answers.length} resposta(s)
+                                </span>
+                              </span>
+                            </AccordionTrigger>
+                            <AccordionContent className="space-y-3">
+                              {answers.map((answer) => (
+                                <div key={answer.key} className="rounded-lg border bg-background p-3">
+                                  <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                                    {answer.label}
+                                  </p>
+                                  <p className="mt-1 break-words text-sm text-foreground">
+                                    {formatAnswer(answer.value)}
+                                  </p>
+                                </div>
+                              ))}
+                            </AccordionContent>
+                          </AccordionItem>
                         );
                       })}
-                    </div>
+                    </Accordion>
                   </div>
-                )}
+                </TabsContent>
 
-                {activeTab === "analise" && (
-                  <div className="rounded-xl border p-4">
-                    <div className="flex items-center gap-2 text-sm font-semibold">
-                      <Eye className="h-4 w-4" />
-                      Análise
+                <TabsContent value="analise" className="mt-0">
+                  <div className="rounded-xl border bg-muted/20 p-4 sm:p-5">
+                    <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="flex items-center gap-2 text-sm font-semibold">
+                        <CheckCircle2 className="h-4 w-4 text-primary" />
+                        Registrar decisão
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        A análise será salva junto com o status escolhido.
+                      </p>
                     </div>
                     <textarea
                       value={analysisText}
                       onChange={(event) => setAnalysisText(event.target.value)}
-                      placeholder="Escreva a análise do candidato..."
-                      className="mt-3 min-h-[180px] w-full rounded-lg border bg-background p-3 text-sm outline-none ring-0"
+                      placeholder="Registre os pontos fortes, aspectos a desenvolver e a justificativa da decisão..."
+                      aria-label="Análise do candidato"
+                      className="mt-3 min-h-[180px] w-full rounded-lg border bg-background p-3 text-sm outline-none ring-0 focus-visible:ring-2 focus-visible:ring-primary"
                     />
+                    <p className="mt-2 text-right text-xs text-muted-foreground">
+                      {analysisText.length} caractere(s)
+                    </p>
                     <div className="mt-3 flex flex-col gap-3 sm:flex-row">
                       <Button
                         onClick={() => handleDecision("aprovado")}
@@ -906,8 +1033,8 @@ export function GerencialAudicoesPage() {
                       </Button>
                     </div>
                   </div>
-                )}
-              </div>
+                </TabsContent>
+              </Tabs>
             </>
           )}
         </DialogContent>

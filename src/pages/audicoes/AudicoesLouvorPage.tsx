@@ -16,9 +16,7 @@ const initialForm = {
   endereco: "",
   mensagem: "",
   encontro_deus: "",
-  data_encontro: "",
   escola_lideres: "",
-  data_escola: "",
   celula: "",
   celula_info: "",
   tempo_igreja: "",
@@ -37,7 +35,6 @@ const initialForm = {
   vida_devocional: "",
   vida_devocional_duvidas: "",
   video_metodo: "upload" as "upload" | "whatsapp",
-  video_link: "",
   video_file: null as File | null,
   declaracao: false,
   assinatura: "",
@@ -51,8 +48,8 @@ const instrumentOptions = [
   "Teclado/Piano",
   "Bateria",
   "Percussão",
-  "Saxofone",
-  "Trompete",
+  "Sopro (Flauta, Clarinete, Saxofone, Trombone,...)",
+  "Cordas (Violino, Viola, Violoncelo,...)",
 ];
 
 const disponibilidadeOptions = [
@@ -148,15 +145,6 @@ export function AudicoesLouvorPage() {
     });
 
     if (currentSection === 2) {
-      if (
-        ["Sim", "Em andamento"].includes(form.encontro_deus) &&
-        !form.data_encontro
-      ) {
-        errors.data_encontro = true;
-      }
-      if (form.escola_lideres === "Concluí" && !form.data_escola) {
-        errors.data_escola = true;
-      }
       if (form.celula === "Sim" && !form.celula_info) {
         errors.celula_info = true;
       }
@@ -277,10 +265,7 @@ export function AudicoesLouvorPage() {
       await audicaoService.submit({
         ...form,
         data_envio: new Date().toISOString(),
-        video_link:
-          form.video_metodo === "whatsapp"
-            ? "https://w.app/audicaomkd"
-            : form.video_link,
+        video_link: "https://w.app/audicaomkd",
       });
 
       setSubmitted(true);
@@ -342,7 +327,7 @@ export function AudicoesLouvorPage() {
             breve.
           </p>
           <Button className="mt-6" onClick={() => navigate("/login")}>
-            Enviar nova inscrição
+            Voltar para a página inicial
           </Button>
         </div>
       </div>
@@ -515,38 +500,13 @@ export function AudicoesLouvorPage() {
                       <input
                         type="radio"
                         checked={form.encontro_deus === option}
-                        onChange={() => {
-                          updateField("encontro_deus", option);
-                          if (option !== "Sim" && option !== "Em andamento") {
-                            updateField("data_encontro", "");
-                          }
-                        }}
+                        onChange={() => updateField("encontro_deus", option)}
                       />
                       <span>{option}</span>
                     </label>
                   ))}
                 </div>
               </div>
-
-              {(["Sim", "Em andamento"].includes(form.encontro_deus) ||
-                form.data_encontro) && (
-                <div className="space-y-2">
-                  <label className="block font-semibold">
-                    Data do Encontro com Deus
-                  </label>
-                  <Input
-                    type="date"
-                    value={form.data_encontro}
-                    aria-invalid={Boolean(fieldErrors.data_encontro)}
-                    className={getFieldClass(
-                      Boolean(fieldErrors.data_encontro),
-                    )}
-                    onChange={(e) =>
-                      updateField("data_encontro", e.target.value)
-                    }
-                  />
-                </div>
-              )}
 
               <div className="space-y-3">
                 <label className="block font-semibold">
@@ -574,21 +534,6 @@ export function AudicoesLouvorPage() {
                   ))}
                 </div>
               </div>
-
-              {form.escola_lideres === "Concluí" && (
-                <div className="space-y-2">
-                  <label className="block font-semibold">
-                    Data de conclusão da Escola de Líderes
-                  </label>
-                  <Input
-                    type="date"
-                    value={form.data_escola}
-                    aria-invalid={Boolean(fieldErrors.data_escola)}
-                    className={getFieldClass(Boolean(fieldErrors.data_escola))}
-                    onChange={(e) => updateField("data_escola", e.target.value)}
-                  />
-                </div>
-              )}
 
               <div className="space-y-3">
                 <label className="block font-semibold">
@@ -779,24 +724,31 @@ export function AudicoesLouvorPage() {
 
               <div className="space-y-3">
                 <label className="block font-semibold">
-                  Sabe ler partitura ou cifra?
+                  Sabe ler partitura, tablatura ou cifra?
                 </label>
                 <div className="space-y-2">
-                  {["Partitura", "Cifra", "Ambos", "Tablatura", "Não"].map(
-                    (option) => (
-                      <label
-                        key={option}
-                        className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70"
-                      >
-                        <input
-                          type="radio"
-                          checked={form.leitura === option}
-                          onChange={() => updateField("leitura", option)}
-                        />
-                        <span>{option}</span>
-                      </label>
-                    ),
-                  )}
+                  {[
+                    "Partitura",
+                    "Cifra",
+                    "Tablatura",
+                    "Cifra/Partitura",
+                    "Cifra/Tablatura",
+                    "Tablatura/Partitura",
+                    "Todos",
+                    "Não",
+                  ].map((option) => (
+                    <label
+                      key={option}
+                      className="flex items-center gap-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70"
+                    >
+                      <input
+                        type="radio"
+                        checked={form.leitura === option}
+                        onChange={() => updateField("leitura", option)}
+                      />
+                      <span>{option}</span>
+                    </label>
+                  ))}
                 </div>
               </div>
 
