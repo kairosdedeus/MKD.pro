@@ -141,6 +141,10 @@ export function normalizeAudicaoPayload(
     payload.assinatura ?? payload.nome_completo ?? "",
   );
 
+  if (!normalized.discipulador && normalized.celula === "Sim") {
+    normalized.discipulador = normalized.celula_info || null;
+  }
+
   if (normalized.video_metodo === "whatsapp") {
     normalized.video_link = "https://w.app/audicaomkd";
   }
@@ -336,9 +340,27 @@ export const audicaoService = {
   },
 
   async updateStatus(id: string, status: AudicaoStatus, analise?: string) {
+    let discipulador: string | null | undefined;
+
+    if (status === "aprovado") {
+      const { data: submission, error: submissionError } = await supabase
+        .from("audition_responses")
+        .select("celula_info, discipulador")
+        .eq("id", id)
+        .single();
+
+      if (submissionError) throw submissionError;
+
+      discipulador =
+        normalizeText(submission?.celula_info) ||
+        normalizeText(submission?.discipulador) ||
+        null;
+    }
+
     const payload = {
       status,
       analise: analise ?? "",
+      ...(status === "aprovado" ? { discipulador } : {}),
     };
 
     let { data, error } = await supabase
@@ -351,7 +373,10 @@ export const audicaoService = {
     if (error && error.message.toLowerCase().includes("analise")) {
       const fallback = await supabase
         .from("audition_responses")
-        .update({ status })
+        .update({
+          status,
+          ...(status === "aprovado" ? { discipulador } : {}),
+        })
         .eq("id", id)
         .select()
         .single();

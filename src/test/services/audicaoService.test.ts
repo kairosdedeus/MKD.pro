@@ -103,6 +103,17 @@ describe("audicaoService", () => {
     expect(payload.email).toBe("joao@exemplo.com");
   });
 
+  it("usa o líder informado da célula como discipulador", () => {
+    const payload = normalizeAudicaoPayload({
+      nome: "João",
+      email: "joao@email.com",
+      celula: "Sim",
+      celula_info: " Célula Família - Líder João ",
+    });
+
+    expect(payload.discipulador).toBe("Célula Família - Líder João");
+  });
+
   it("remove campos fora do schema da tabela de audições", () => {
     const payload = normalizeAudicaoPayload({
       nome: "Maria",
@@ -172,5 +183,25 @@ describe("audicaoService", () => {
       60 * 60 * 24,
     );
     expect(freshUrl).toBe("https://signed.url/audicao-video.mp4");
+  });
+
+  it("grava o líder da célula como discipulador ao aprovar uma inscrição", async () => {
+    const { audicaoService } = await import("@/services/audicaoService");
+
+    mockSingle.mockResolvedValueOnce({
+      data: {
+        celula_info: "Célula Família - Líder João",
+        discipulador: null,
+      },
+      error: null,
+    });
+
+    await audicaoService.updateStatus("resp-1", "aprovado");
+
+    expect(mockUpdate).toHaveBeenCalledWith({
+      status: "aprovado",
+      analise: "",
+      discipulador: "Célula Família - Líder João",
+    });
   });
 });

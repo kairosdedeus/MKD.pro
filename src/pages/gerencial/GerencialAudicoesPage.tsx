@@ -28,12 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Accordion,
   AccordionContent,
@@ -80,10 +75,10 @@ const questionLabels: Array<{ key: keyof AudicaoSubmission; label: string }> = [
   { key: "ministerio", label: "Ministério" },
   { key: "instrumentos", label: "Instrumentos" },
   { key: "outro_instrumento", label: "Outro instrumento" },
-  { key: "encontro_deus", label: "Como foi o encontro com Deus?" },
+  { key: "encontro_deus", label: "Foi no encontro com Deus?" },
   { key: "escola_lideres", label: "Escola de líderes" },
-  { key: "celula", label: "Célula" },
-  { key: "celula_info", label: "Detalhes da célula" },
+  { key: "celula", label: "Está em Célula?" },
+  { key: "celula_info", label: "Líder da célula" },
   { key: "tempo_igreja", label: "Tempo na igreja" },
   { key: "endereco", label: "Endereço" },
   { key: "mensagem", label: "Mensagem" },
@@ -803,15 +798,24 @@ export function GerencialAudicoesPage() {
                 className="space-y-6 px-4 pb-6 pt-4 sm:px-6"
               >
                 <TabsList className="grid h-auto w-full grid-cols-3 gap-1 rounded-xl border bg-muted/50 p-1">
-                  <TabsTrigger value="dados" className="gap-2 rounded-lg py-2.5">
+                  <TabsTrigger
+                    value="dados"
+                    className="gap-2 rounded-lg py-2.5"
+                  >
                     <UserRound className="h-4 w-4" />
                     Resumo
                   </TabsTrigger>
-                  <TabsTrigger value="formulario" className="gap-2 rounded-lg py-2.5">
+                  <TabsTrigger
+                    value="formulario"
+                    className="gap-2 rounded-lg py-2.5"
+                  >
                     <FileText className="h-4 w-4" />
                     Formulário
                   </TabsTrigger>
-                  <TabsTrigger value="analise" className="gap-2 rounded-lg py-2.5">
+                  <TabsTrigger
+                    value="analise"
+                    className="gap-2 rounded-lg py-2.5"
+                  >
                     <CheckCircle2 className="h-4 w-4" />
                     Decisão
                   </TabsTrigger>
@@ -837,7 +841,11 @@ export function GerencialAudicoesPage() {
                         </Badge>
                       </div>
                       <div className="grid gap-2 sm:grid-cols-2">
-                        <DetailItem icon={Mail} label="E-mail" value={selected.email} />
+                        <DetailItem
+                          icon={Mail}
+                          label="E-mail"
+                          value={selected.email}
+                        />
                         <DetailItem
                           icon={Phone}
                           label="Telefone"
@@ -855,12 +863,12 @@ export function GerencialAudicoesPage() {
                         />
                         <DetailItem
                           icon={MapPin}
-                          label="Célula"
-                          value={selected.celula_info || selected.celula || "Não informado"}
+                          label="Está em Célula?"
+                          value={selected.celula || "Não informado"}
                         />
                         <DetailItem
                           icon={UserRound}
-                          label="Encontro com Deus"
+                          label="Participou do Encontro com Deus?"
                           value={selected.encontro_deus || "Não informado"}
                         />
                       </div>
@@ -938,36 +946,55 @@ export function GerencialAudicoesPage() {
                 <TabsContent value="formulario" className="mt-0">
                   <div className="rounded-xl border bg-muted/20 p-4 sm:p-5">
                     <div className="mb-4">
-                      <p className="text-sm font-semibold">Respostas organizadas</p>
+                      <p className="text-sm font-semibold">
+                        Respostas organizadas
+                      </p>
                       <p className="mt-1 text-sm text-muted-foreground">
-                        Abra apenas o grupo necessário para manter a análise focada.
+                        Abra apenas o grupo necessário para manter a análise
+                        focada.
                       </p>
                     </div>
-                    <Accordion type="multiple" defaultValue={["Experiência musical"]}>
+                    <Accordion
+                      type="multiple"
+                      defaultValue={["Experiência musical"]}
+                    >
                       {formSections.map((section) => {
                         const answers = section.keys
                           .map((key) => ({
                             key,
-                            label: questionLabels.find((question) => question.key === key)?.label,
+                            label: questionLabels.find(
+                              (question) => question.key === key,
+                            )?.label,
                             value: selected[key],
                           }))
-                          .filter((answer) => answer.label && hasAnswer(answer.value));
+                          .filter(
+                            (answer) => answer.label && hasAnswer(answer.value),
+                          );
 
                         if (answers.length === 0) return null;
 
                         return (
-                          <AccordionItem key={section.title} value={section.title}>
+                          <AccordionItem
+                            key={section.title}
+                            value={section.title}
+                          >
                             <AccordionTrigger className="text-left no-underline hover:no-underline">
                               <span>
-                                <span className="block font-semibold">{section.title}</span>
+                                <span className="block font-semibold">
+                                  {section.title}
+                                </span>
                                 <span className="mt-1 block text-xs font-normal text-muted-foreground">
-                                  {section.description} · {answers.length} resposta(s)
+                                  {section.description} · {answers.length}{" "}
+                                  resposta(s)
                                 </span>
                               </span>
                             </AccordionTrigger>
                             <AccordionContent className="space-y-3">
                               {answers.map((answer) => (
-                                <div key={answer.key} className="rounded-lg border bg-background p-3">
+                                <div
+                                  key={answer.key}
+                                  className="rounded-lg border bg-background p-3"
+                                >
                                   <p className="text-xs font-medium uppercase tracking-[0.14em] text-muted-foreground">
                                     {answer.label}
                                   </p>
