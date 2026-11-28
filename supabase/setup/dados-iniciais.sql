@@ -51,7 +51,7 @@ ON CONFLICT DO NOTHING;
 
 -- 5. Funções de Obreiros
 INSERT INTO team_functions (nome, team_type_id)
-SELECT unnest(ARRAY['Recepção','Estacionamento','Segurança']), id
+SELECT unnest(ARRAY['Recepção 🚪','Ofertas ✉️','Altar 🏛️','Gazofilácio ⚱️','Visitantes 🤝','Santa Ceia 🍇🥖']), id
 FROM team_types WHERE codigo = 'obreiros'
 ON CONFLICT DO NOTHING;
 

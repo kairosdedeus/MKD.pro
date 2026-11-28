@@ -204,7 +204,39 @@ const FUNCTION_ICONS: Record<string, string> = {
   Storymaker: "📱",
   Ministerial: "💃",
   Ballet: "🩰",
+  altar: "🏛️",
+  gazofilacio: "⚱️",
+  ofertas: "✉️",
+  recepcao: "🚪",
+  "santa ceia": "🍇🥖",
+  visitantes: "🤝",
 };
+
+function normalizeFunctionName(nome: string) {
+  return nome
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\p{Extended_Pictographic}/gu, "")
+    .replace(/\uFE0F/g, "")
+    .trim()
+    .toLowerCase();
+}
+
+function getFunctionLabel(nome: string) {
+  return nome
+    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function getFunctionIcon(nome: string) {
+  const normalizedName = normalizeFunctionName(nome);
+  const icon = Object.entries(FUNCTION_ICONS).find(
+    ([functionName]) => normalizeFunctionName(functionName) === normalizedName,
+  )?.[1];
+
+  return icon || "🤲";
+}
 
 function getFunctionStyle(nome: string) {
   return (
@@ -1023,7 +1055,7 @@ export function CreateScheduleModal({
         {/* Header compacto */}
         <DialogHeader className="flex-shrink-0 px-4 pt-4 pb-3 border-b">
           <DialogTitle className="flex items-center gap-2 text-sm font-semibold">
-            <span>{isEditing ? "✏️" : "🎵"}</span>
+            <span>{isEditing ? "✏️" : "🤲"}</span>
             {isEditing ? "Editar Escala" : "Nova Escala"}
           </DialogTitle>
         </DialogHeader>
@@ -1196,7 +1228,7 @@ export function CreateScheduleModal({
                     })
                     .map((fn) => {
                       const style = getFunctionStyle(fn.nome);
-                      const icon = FUNCTION_ICONS[fn.nome] || "🎵";
+                      const icon = getFunctionIcon(fn.nome);
                       const assignedIds = assignments.get(fn.id) || [];
                       const isEmpty = assignedIds.length === 0;
 
@@ -1215,7 +1247,7 @@ export function CreateScheduleModal({
                             <span
                               className={`text-sm font-semibold ${isEmpty ? "text-muted-foreground" : style.text}`}
                             >
-                              {fn.nome}
+                              {getFunctionLabel(fn.nome)}
                             </span>
                           </div>
 
