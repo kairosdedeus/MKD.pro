@@ -68,3 +68,4 @@ BEGIN
     DELETE FROM team_functions WHERE id = old_function_id;
 END;
 $$;
+jus

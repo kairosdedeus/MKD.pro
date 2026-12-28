@@ -13,19 +13,27 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.ScrollView
 import android.widget.TextView
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
+    private val downloadPercent = Regex("""\[download]\s+(\d+(?:\.\d+)?)%""")
 
     private lateinit var urlInput: EditText
     private lateinit var convertButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var statusText: TextView
+    private lateinit var playlistInput: EditText
+    private lateinit var playlistButton: Button
+    private lateinit var playlistStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -50,6 +58,10 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(24), dp(42), dp(24), dp(24))
             setBackgroundColor(getColor(R.color.navy_950))
+        }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(root)
         }
 
         root.addView(text(getString(R.string.app_subtitle), 11f, R.color.gold_500, true))
@@ -106,12 +118,57 @@ class MainActivity : Activity() {
         }
         card.addView(statusText, matchWidth())
         root.addView(card, matchWidth())
+        root.addView(createPlaylistCard(), matchWidth(dp(16)))
         root.addView(text(getString(R.string.legal_notice), 12f, R.color.slate_400).apply {
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(22), dp(12), 0)
         })
 
-        return root
+        return scroll
+    }
+
+    private fun createPlaylistCard(): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(24), dp(22), dp(24))
+            setBackgroundColor(getColor(R.color.navy_900))
+        }
+        card.addView(text(getString(R.string.playlist_title), 24f, R.color.slate_100, true))
+        card.addView(text(getString(R.string.playlist_description), 14f, R.color.slate_400).apply {
+            setPadding(0, dp(8), 0, 0)
+        })
+        card.addView(text(getString(R.string.playlist_link_label), 13f, R.color.slate_100, true).apply {
+            setPadding(0, dp(24), 0, dp(8))
+        })
+
+        playlistInput = EditText(this).apply {
+            hint = getString(R.string.playlist_link_hint)
+            setTextColor(getColor(R.color.slate_100))
+            setHintTextColor(getColor(R.color.slate_400))
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_URI
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            setBackgroundColor(Color.rgb(11, 19, 36))
+        }
+        card.addView(playlistInput, matchWidth())
+
+        playlistButton = Button(this).apply {
+            text = getString(R.string.load_playlist)
+            isAllCaps = false
+            setTextColor(getColor(R.color.navy_950))
+            setBackgroundColor(getColor(R.color.gold_500))
+            setOnClickListener { loadPlaylist() }
+        }
+        card.addView(playlistButton, matchWidth(dp(14)))
+
+        playlistStatus = text("", 13f, R.color.slate_400).apply {
+            visibility = View.GONE
+            gravity = Gravity.CENTER
+            setPadding(0, dp(14), 0, 0)
+        }
+        card.addView(playlistStatus, matchWidth())
+        return card
     }
 
     private fun startConversion() {
@@ -140,23 +197,142 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun convertToMp3(url: String): String {
-        val outputDirectory = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            "YouMp3Tube",
-        ).apply { mkdirs() }
-
-        val request = YoutubeDLRequest(url).apply {
-            addOption("--no-playlist")
-            addOption("--extract-audio")
-            addOption("--audio-format", "mp3")
-            addOption("--audio-quality", "128K")
-            addOption("--extractor-args", "youtube:player_client=android_vr")
-            addOption("--print", "after_move:filepath")
-            addOption("--output", "${outputDirectory.absolutePath}/%(title).100s.%(ext)s")
+    private fun loadPlaylist() {
+        val url = playlistInput.text.toString().trim()
+        if (!isPlaylistUrl(url)) {
+            showPlaylistStatus(getString(R.string.invalid_playlist), isError = true)
+            return
         }
 
+        setPlaylistLoading(true)
+        executor.execute {
+            try {
+                (application as YouMp3TubeApplication).ensureConverterInitialized()
+                val tracks = fetchPlaylistTracks(url)
+                runOnUiThread {
+                    setPlaylistLoading(false)
+                    if (tracks.isEmpty()) {
+                        showPlaylistStatus(getString(R.string.empty_playlist), isError = true)
+                    } else {
+                        playlistStatus.visibility = View.GONE
+                        PlaylistDialog(this, tracks, ::downloadTracks).show()
+                    }
+                }
+            } catch (error: Throwable) {
+                android.util.Log.e("YouMp3Tube", "Playlist load failed", error)
+                runOnUiThread {
+                    setPlaylistLoading(false)
+                    showPlaylistStatus(getString(R.string.playlist_error), isError = true)
+                }
+            }
+        }
+    }
+
+    private fun downloadTracks(tracks: List<PlaylistTrack>, dialog: PlaylistDialog) {
+        setBusy(true)
+        executor.execute {
+            var saved = 0
+            var failed = 0
+            tracks.forEach { track ->
+                runOnUiThread { dialog.onTrackStarted(track.videoId) }
+                try {
+                    convertToMp3(
+                        watchUrl(track.videoId),
+                        fileName = "%(title).80s [%(id)s].%(ext)s",
+                    ) { percent, detail ->
+                        runOnUiThread { dialog.onTrackProgress(track.videoId, percent, detail) }
+                    }
+                    saved += 1
+                    runOnUiThread { dialog.onTrackFinished(track.videoId) }
+                } catch (error: Throwable) {
+                    android.util.Log.e("YouMp3Tube", "Track failed: ${track.videoId}", error)
+                    failed += 1
+                    runOnUiThread { dialog.onTrackFailed(track.videoId) }
+                }
+            }
+            val savedCount = saved
+            val failedCount = failed
+            runOnUiThread {
+                dialog.onAllFinished(savedCount, failedCount)
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun fetchPlaylistTracks(url: String): List<PlaylistTrack> {
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--flat-playlist")
+            addOption("--dump-json")
+            addOption("--ignore-errors")
+            addOption("--no-warnings")
+            addOption("--no-color")
+        }
         val response = YoutubeDL.getInstance().execute(request)
+        val tracks = mutableListOf<PlaylistTrack>()
+        response.out.lineSequence().forEach { line ->
+            val trimmed = line.trim()
+            if (!trimmed.startsWith("{")) return@forEach
+            collectTracks(JSONObject(trimmed), tracks)
+        }
+        return tracks.distinctBy { it.videoId }
+    }
+
+    private fun collectTracks(node: JSONObject, tracks: MutableList<PlaylistTrack>) {
+        val entries = node.optJSONArray("entries")
+        if (entries != null) {
+            collectEntries(entries, tracks)
+            return
+        }
+        if (node.isNull("id")) return
+        val videoId = node.optString("id")
+        if (!videoId.matches(Regex("^[A-Za-z0-9_-]{11}$"))) return
+        val title = node.optString("title").ifBlank { getString(R.string.untitled_track) }
+        tracks += PlaylistTrack(videoId, title)
+    }
+
+    private fun collectEntries(entries: JSONArray, tracks: MutableList<PlaylistTrack>) {
+        for (index in 0 until entries.length()) {
+            val entry = entries.optJSONObject(index) ?: continue
+            collectTracks(entry, tracks)
+        }
+    }
+
+    private fun convertToMp3(
+        url: String,
+        fileName: String = "%(title).100s.%(ext)s",
+        onProgress: ((percent: Int, detail: String) -> Unit)? = null,
+    ): String {
+        val outputDirectory = outputDirectory()
+        val request = YoutubeDLRequest(url).apply {
+            addOption("--no-playlist")
+            addOption("--newline")
+            addOption("--concurrent-fragments", "8")
+            addOption("--extract-audio")
+            addOption("--audio-format", "mp3")
+            addOption("--audio-quality", "0")
+            addOption("--print", "after_move:filepath")
+            addOption("--output", "${outputDirectory.absolutePath}/$fileName")
+        }
+
+        val response = if (onProgress == null) {
+            YoutubeDL.getInstance().execute(request)
+        } else {
+            YoutubeDL.getInstance().execute(request) { progress, _, line ->
+                val matched = downloadPercent.find(line)?.groupValues?.get(1)?.toFloatOrNull()
+                val percent = (matched ?: progress).roundToInt().coerceIn(0, 100)
+                val converting = line.contains("[ExtractAudio]") ||
+                    line.contains("[ffmpeg]") ||
+                    line.contains("Deleting original")
+                onProgress(
+                    if (converting) 100 else percent,
+                    getString(
+                        if (converting) R.string.track_converting else R.string.track_downloading,
+                        percent,
+                    ),
+                )
+            }
+        }
+
         return response.out
             .lineSequence()
             .map(String::trim)
@@ -164,17 +340,46 @@ class MainActivity : Activity() {
             ?: outputDirectory.absolutePath
     }
 
+    private fun outputDirectory(): File = File(
+        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+        "YouMp3Tube",
+    ).apply { mkdirs() }
+
+    private fun watchUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
+
     private fun applyIncomingUrl(uri: Uri?) {
         val mediaUrl = uri?.getQueryParameter("url") ?: return
         urlInput.setText(mediaUrl)
     }
 
     private fun setConverting(converting: Boolean) {
-        convertButton.isEnabled = !converting
+        setBusy(converting)
         convertButton.text =
             getString(if (converting) R.string.converting else R.string.convert_action)
         progressBar.visibility = if (converting) View.VISIBLE else View.GONE
         if (converting) statusText.visibility = View.GONE
+    }
+
+    private fun setPlaylistLoading(loading: Boolean) {
+        setBusy(loading)
+        playlistButton.text =
+            getString(if (loading) R.string.loading_playlist else R.string.load_playlist)
+        if (loading) playlistStatus.visibility = View.GONE
+    }
+
+    private fun setBusy(busy: Boolean) {
+        convertButton.isEnabled = !busy
+        playlistButton.isEnabled = !busy
+        urlInput.isEnabled = !busy
+        playlistInput.isEnabled = !busy
+    }
+
+    private fun showPlaylistStatus(message: String, isError: Boolean) {
+        playlistStatus.text = message
+        playlistStatus.setTextColor(
+            getColor(if (isError) R.color.red_200 else R.color.green_300),
+        )
+        playlistStatus.visibility = View.VISIBLE
     }
 
     private fun showStatus(message: String, isError: Boolean) {
@@ -217,8 +422,15 @@ class MainActivity : Activity() {
 
     private fun isSupportedYoutubeUrl(value: String): Boolean = try {
         val host = Uri.parse(value).host?.removePrefix("www.")?.lowercase()
-        host in setOf("youtube.com", "m.youtube.com", "youtu.be")
+        host in setOf("youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be")
     } catch (_: Throwable) {
         false
+    }
+
+    private fun isPlaylistUrl(value: String): Boolean {
+        if (!isSupportedYoutubeUrl(value)) return false
+        val uri = Uri.parse(value)
+        val listId = uri.getQueryParameter("list")
+        return !listId.isNullOrBlank() || uri.path?.contains("playlist") == true
     }
 }

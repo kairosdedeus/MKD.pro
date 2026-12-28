@@ -1,80 +1,11 @@
-const form = document.querySelector("#conversion-form");
-const urlInput = document.querySelector("#media-url");
-const convertButton = document.querySelector("#convert-button");
-const progress = document.querySelector("#progress");
-const result = document.querySelector("#result");
-const errorMessage = document.querySelector("#error");
-const downloadLink = document.querySelector("#download-link");
-
-let currentDownloadUrl;
-
-const initialUrl = new URLSearchParams(window.location.search).get("url");
-if (initialUrl) urlInput.value = initialUrl;
-urlInput.focus();
-
-form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  clearResult();
-  setConverting(true);
-
-  try {
-    const response = await fetch("/convert", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ youtube_url: urlInput.value.trim() }),
-    });
-
-    if (!response.ok) {
-      const data = await response.json().catch(() => ({}));
-      throw new Error(data.error || "Não foi possível converter este link.");
-    }
-
-    const audio = await response.blob();
-    const title = decodeTitle(response.headers.get("X-Audio-Title"));
-    currentDownloadUrl = URL.createObjectURL(audio);
-    downloadLink.href = currentDownloadUrl;
-    downloadLink.download = `${sanitizeFileName(title)}.mp3`;
-    downloadLink.textContent = `Salvar ${downloadLink.download}`;
-    result.classList.remove("hidden");
-  } catch (error) {
-    errorMessage.textContent =
-      error instanceof Error ? error.message : "Não foi possível converter.";
-    errorMessage.classList.remove("hidden");
-  } finally {
-    setConverting(false);
-  }
-});
-
-function setConverting(converting) {
-  convertButton.disabled = converting;
-  convertButton.textContent = converting ? "Convertendo..." : "Converter para MP3";
-  progress.classList.toggle("hidden", !converting);
-}
-
-function clearResult() {
-  errorMessage.classList.add("hidden");
-  result.classList.add("hidden");
-  if (currentDownloadUrl) URL.revokeObjectURL(currentDownloadUrl);
-  currentDownloadUrl = undefined;
-}
-
-function decodeTitle(value) {
-  if (!value) return "audio-youtube";
-  try {
-    return decodeURIComponent(value);
-  } catch {
-    return "audio-youtube";
-  }
-}
-
-function sanitizeFileName(value) {
-  return (
-    value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^\w\s-]/g, "")
-      .trim()
-      .replace(/\s+/g, "-")
-      .slice(0, 100) || "audio-youtube"
-  );
-}
+const $=s=>document.querySelector(s), tabs=[...document.querySelectorAll('.tab')], list=$('#track-list'), tools=$('#playlist-tools'), err=$('#error');
+let destination='', singleDestination='', entries=[];
+tabs.forEach(t=>t.onclick=()=>{tabs.forEach(x=>x.classList.toggle('active',x===t));$('#single-panel').classList.toggle('hidden',t.dataset.tab!=='single');$('#playlist-panel').classList.toggle('hidden',t.dataset.tab!=='playlist');err.classList.add('hidden')});
+$('#playlist-form').onsubmit=async e=>{e.preventDefault();const button=$('#open-playlist'),feedback=$('#playlist-feedback');tools.classList.add('hidden');err.classList.add('hidden');feedback.classList.remove('hidden');feedback.textContent='Conectando ao YouTube e carregando a playlist…';button.disabled=true;button.textContent='Carregando…';list.innerHTML='<div class="loading"><span class="spinner"></span>Buscando as músicas da playlist…</div>';const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),120000);try{const r=await fetch('/playlist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({youtube_url:$('#playlist-url').value.trim()}),signal:controller.signal}),d=await r.json();if(!r.ok)throw Error(d.error||'Não foi possível abrir esta playlist.');if(!Array.isArray(d.entries)||!d.entries.length)throw Error('A playlist abriu, mas não contém músicas disponíveis.');entries=d.entries;renderTracks();tools.classList.remove('hidden');feedback.textContent=`Playlist carregada: ${entries.length} músicas. Selecione as faixas e inicie o download.`}catch(x){list.innerHTML='';feedback.textContent=x.name==='AbortError'?'A consulta demorou mais de 2 minutos. Confira o link e a conexão e tente novamente.':(x.message||'Não foi possível carregar a playlist.');feedback.classList.add('notice-error')}finally{clearTimeout(timer);button.disabled=false;button.textContent='Abrir músicas'}};
+function renderTracks(){list.innerHTML='';$('#track-count').textContent=`${entries.length} ${entries.length===1?'música':'músicas'}`;entries.forEach((t,i)=>{const row=document.createElement('article');row.className='track';row.innerHTML=`<input type="checkbox" checked aria-label="Selecionar faixa"><div class="track-main"><strong class="track-title"></strong><div class="track-progress hidden"><progress max="100" value="0"></progress><small>Na fila</small></div></div>`;row.querySelector('.track-title').textContent=(t.title||t.fulltitle||t.id||'Faixa sem título');row.querySelector('.track-title').style.cssText='display:block!important;visibility:visible!important;opacity:1!important;color:#f8fafc!important;font-size:15px!important;line-height:1.4!important;min-height:21px';row.dataset.i=i;list.append(row)});$('#select-all').textContent='Desmarcar todas'};
+$('#select-all').onclick=()=>{const boxes=[...list.querySelectorAll('input')], turnOff=boxes.some(x=>x.checked);boxes.forEach(x=>x.checked=!turnOff);$('#select-all').textContent=turnOff?'Selecionar todas':'Desmarcar todas'};
+$('#choose-single-folder').onclick=async()=>{const value=await window.yoump3?.chooseFolder?.();if(value){singleDestination=value;$('#single-folder-label').textContent=value;$('#open-single-folder').classList.add('hidden')}};
+$('#open-single-folder').onclick=async()=>{const path=singleDestination||'~/Music/YouMp3Tube';if(window.yoump3?.openFolder){const error=await window.yoump3.openFolder(path);if(error)$('#single-status').textContent=`Não foi possível abrir a pasta: ${error}`} };
+$('#choose-folder').onclick=async()=>{if(window.yoump3?.chooseFolder){const value=await window.yoump3.chooseFolder();if(value){destination=value;$('#folder-label').textContent=value}}else{const v=prompt('Caminho completo da pasta para salvar:');if(v){destination=v;$('#folder-label').textContent=v}}};
+$('#download-selected').onclick=async()=>{const selected=[...list.querySelectorAll('.track')].filter(r=>r.querySelector('input').checked);if(!selected.length){$('#batch-status').textContent='Selecione pelo menos uma música.';$('#batch-status').classList.remove('hidden');return}const btn=$('#download-selected');btn.disabled=true;let good=0,finished=0;const overall=$('#overall-progress'),overallBar=$('#overall-bar'),overallText=$('#overall-percent');overall.classList.remove('hidden');overallBar.value=0;overallText.textContent='0%';$('#batch-status').classList.remove('hidden');for(const row of selected){const t=entries[Number(row.dataset.i)],p=row.querySelector('.track-progress'),bar=document.createElement('progress'),label=document.createElement('small');bar.max=100;bar.value=0;p.replaceChildren(bar,label);p.classList.remove('hidden');label.textContent='Preparando…';try{const r=await fetch('/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({youtube_url:t.url,id:t.id,title:t.title,output_dir:destination||undefined})}),d=await r.json();if(!r.ok)throw Error(d.error);let done=false;while(!done){await new Promise(ok=>setTimeout(ok,600));const q=await fetch('/progress/'+encodeURIComponent(t.id)).then(x=>x.json());bar.value=q.percent||0;label.textContent=q.status==='concluído'?'Concluída · 100%':`${q.percent||0}% · ${q.status}`;const live=Math.floor(((finished+(q.percent||0)/100)/selected.length)*100);overallBar.value=live;overallText.textContent=`${live}% (${finished}/${selected.length})`;done=['concluído','erro'].includes(q.status)}if(label.textContent.includes('Concluída'))good++;else label.textContent='Falha ao baixar'}catch(x){label.textContent='Erro: '+x.message}finally{finished++;const percent=Math.round(finished/selected.length*100);overallBar.value=percent;overallText.textContent=`${percent}% (${finished}/${selected.length})`}}$('#batch-status').textContent=`Concluído: ${good} de ${selected.length} músicas. Salvas em ${destination||'~/Music/YouMp3Tube'}.`;btn.disabled=false;btn.textContent='Baixar novamente as selecionadas'};
+$('#single-form').onsubmit=async e=>{e.preventDefault();const status=$('#single-status'),button=e.submitter,id='single-'+Date.now(),folderButton=$('#open-single-folder');button.disabled=true;button.textContent='Baixando…';status.classList.remove('hidden');folderButton.classList.add('hidden');status.textContent='Iniciando download…';try{const r=await fetch('/download',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({youtube_url:$('#single-url').value.trim(),id,title:'Música',output_dir:singleDestination||undefined})}),d=await r.json();if(!r.ok)throw Error(d.error);let done=false;while(!done){await new Promise(ok=>setTimeout(ok,600));const q=await fetch('/progress/'+encodeURIComponent(id)).then(x=>x.json());status.textContent=`${q.percent||0}% · ${q.status}`;done=['concluído','erro'].includes(q.status);if(q.status==='erro')throw Error(q.error||'O download falhou.')}status.textContent=`Download concluído. Salvo em ${singleDestination||'~/Music/YouMp3Tube'}.`;folderButton.classList.remove('hidden')}catch(x){status.textContent=x.message}finally{button.disabled=false;button.textContent='Baixar música'}};

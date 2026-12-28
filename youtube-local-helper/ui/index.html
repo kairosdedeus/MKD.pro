@@ -17,47 +17,15 @@
       </div>
 
       <section class="card">
-        <span class="status"><i></i> Ferramenta ativa neste dispositivo</span>
-        <h2>Converter para MP3</h2>
-        <p class="description">
-          Cole um link autorizado do YouTube. O MP3 será preparado neste
-          computador, sem enviar seus cookies para outro servidor.
-        </p>
-
-        <form id="conversion-form">
-          <label for="media-url">Link do vídeo</label>
-          <input
-            id="media-url"
-            name="url"
-            type="url"
-            autocomplete="url"
-            placeholder="https://www.youtube.com/watch?v=..."
-            required
-          />
-          <button id="convert-button" type="submit">Converter para MP3</button>
-        </form>
-
-        <div id="progress" class="progress hidden" role="status">
-          <span class="spinner"></span>
-          <div>
-            <strong>Convertendo o áudio...</strong>
-            <small>Isso pode levar alguns minutos.</small>
-          </div>
-        </div>
-
-        <div id="result" class="result hidden">
-          <div>
-            <strong>MP3 pronto</strong>
-            <small>Clique abaixo para salvar o arquivo.</small>
-          </div>
-          <a id="download-link" download>Salvar MP3</a>
-        </div>
-
+        <span class="status"><i></i> Pronto para baixar</span>
+        <h2>Como deseja baixar?</h2>
+        <div class="tabs" role="tablist"><button class="tab active" data-tab="single">Uma música</button><button class="tab" data-tab="playlist">Playlist</button></div>
+        <section class="mode" id="single-panel"><p class="description">Cole o link de um vídeo. O MP3 ficará na pasta escolhida.</p><form id="single-form"><label for="single-url">Link da música</label><div class="input-row"><input id="single-url" type="url" placeholder="https://youtu.be/..." required><button type="submit">Baixar música</button></div></form><div class="folder-row single-folder"><div><strong>Pasta para salvar</strong><small id="single-folder-label">~/Music/YouMp3Tube</small></div><button id="choose-single-folder" type="button" class="secondary">Escolher pasta</button></div><div id="single-status" class="notice hidden" role="status" aria-live="polite"></div><button id="open-single-folder" class="secondary hidden" type="button">Abrir pasta</button></section>
+        <section class="mode hidden" id="playlist-panel"><p class="description">Cole uma playlist para revisar as faixas antes de iniciar o download.</p><form id="playlist-form"><label for="playlist-url">Link da playlist</label><div class="input-row"><input id="playlist-url" type="url" placeholder="https://youtube.com/playlist?list=..." required><button id="open-playlist" type="submit">Abrir músicas</button></div><div id="playlist-feedback" class="notice hidden" role="status" aria-live="polite"></div></form><div id="playlist-tools" class="hidden"><div class="list-heading"><strong id="track-count">Músicas</strong><button id="select-all" type="button" class="text-button">Desmarcar todas</button></div><div id="track-list"></div><div id="overall-progress" class="overall-progress hidden"><div class="overall-label"><strong>Progresso da playlist</strong><span id="overall-percent">0%</span></div><progress id="overall-bar" max="100" value="0"></progress></div><div class="folder-row"><div><strong>Pasta de destino</strong><small id="folder-label">~/Music/YouMp3Tube</small></div><button id="choose-folder" type="button" class="secondary">Escolher pasta</button></div><button id="download-selected" class="primary wide" type="button">Baixar selecionadas</button><div id="batch-status" class="notice hidden" role="status"></div></div></section>
         <p id="error" class="error hidden" role="alert"></p>
       </section>
-
       <p class="legal">
-        Use somente conteúdo próprio, licenciado ou autorizado pelo titular.
+        Use somente conteúdo próprio, licenciado ou autorizado pelo titular.<br><span class="app-version">YouMp3Tube v1.0.2</span>
       </p>
     </main>
     <script src="/app.js" defer></script>

@@ -1,6 +1,6 @@
 {
   "name": "yoump3tube-desktop",
-  "version": "1.0.0",
+  "version": "1.0.2",
   "private": true,
   "type": "module",
   "description": "Aplicativo local para converter links autorizados em MP3",
@@ -30,6 +30,7 @@
     ],
     "files": [
       "desktop-main.js",
+      "preload.cjs",
       "server.js",
       "ui/**",
       "package.json"

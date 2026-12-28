@@ -1,4 +1,4 @@
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, shell, ipcMain, dialog } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
@@ -11,6 +11,14 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   configureRuntimePaths();
+  ipcMain.handle("choose-download-folder", async () => {
+    const result = await dialog.showOpenDialog(mainWindow, { properties: ["openDirectory", "createDirectory"] });
+    return result.canceled ? null : result.filePaths[0];
+  });
+  ipcMain.handle("open-download-folder", async (_event, folderPath) => {
+    if (typeof folderPath !== "string" || !folderPath.trim()) return "Caminho da pasta inválido.";
+    return shell.openPath(folderPath);
+  });
   app.setAsDefaultProtocolClient(PROTOCOL);
 
   app.on("second-instance", (_event, commandLine) => {
@@ -68,13 +76,14 @@ function showMainWindow(protocolUrl) {
 
   if (!mainWindow || mainWindow.isDestroyed()) {
     mainWindow = new BrowserWindow({
-      width: 560,
-      height: 680,
-      minWidth: 440,
-      minHeight: 560,
+      width: 760,
+      height: 820,
+      minWidth: 520,
+      minHeight: 620,
       title: "YouMp3Tube",
       backgroundColor: "#0f172a",
       webPreferences: {
+        preload: join(app.getAppPath(), "preload.cjs"),
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,

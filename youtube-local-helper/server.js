@@ -16,7 +16,9 @@ const YTDLP_PATH = process.env.YOUMP3TUBE_YTDLP_PATH;
 const FFMPEG_PATH = process.env.YOUMP3TUBE_FFMPEG_PATH || ffmpegPath;
 const MODULE_DIRECTORY = dirname(fileURLToPath(import.meta.url));
 const MAX_REQUEST_BYTES = 16 * 1024;
-const CONVERSION_TIMEOUT_MS = 5 * 60 * 1000;
+const CONVERSION_TIMEOUT_MS = 30 * 60 * 1000;
+const DOWNLOAD_DIRECTORY = join(homedir(), "Music", "YouMp3Tube");
+const downloads = new Map();
 const ALLOWED_ORIGINS = new Set([
   "http://localhost:5173",
   "http://127.0.0.1:5173",
@@ -45,7 +47,7 @@ const server = createServer(async (request, response) => {
     sendJson(response, 200, {
       ok: true,
       browser: findBrowser(),
-      version: "1.0.0",
+      version: "1.0.2",
     });
     return;
   }
@@ -69,6 +71,19 @@ const server = createServer(async (request, response) => {
     return;
   }
 
+  if (request.method === "POST" && request.url === "/playlist") {
+    try { const body = await readJsonBody(request); const entries = await listPlaylist(normalizeYoutubeUrl(body.youtube_url)); sendJson(response, 200, {entries}); }
+    catch (error) { sendJson(response, 502, {error: toUserMessage(String(error))}); }
+    return;
+  }
+  if (request.method === "GET" && request.url?.startsWith("/progress/")) {
+    const id = decodeURIComponent(request.url.slice("/progress/".length)); sendJson(response, downloads.has(id) ? 200 : 404, downloads.get(id) || {error:"Download não encontrado."}); return;
+  }
+  if (request.method === "POST" && request.url === "/download") {
+    try { const body = await readJsonBody(request); const url = normalizeYoutubeUrl(body.youtube_url); const id = String(body.id || ""); const title = String(body.title || "Música"); const result = startDownload(url, id, title, body.output_dir); sendJson(response, 200, result); }
+    catch (error) { sendJson(response, 502, {error: toUserMessage(String(error))}); }
+    return;
+  }
   if (request.method !== "POST" || request.url !== "/convert") {
     sendJson(response, 404, { error: "Endpoint não encontrado." });
     return;
@@ -216,11 +231,13 @@ async function convertToMp3(youtubeUrl, browser) {
       "--remote-components",
       "ejs:github",
       "--no-playlist",
+      "--concurrent-fragments",
+      "8",
       "--extract-audio",
       "--audio-format",
       "mp3",
       "--audio-quality",
-      "128K",
+      "0",
       "--ffmpeg-location",
       FFMPEG_PATH,
       "--no-warnings",
@@ -242,6 +259,32 @@ async function convertToMp3(youtubeUrl, browser) {
   } finally {
     await rm(workDirectory, { recursive: true, force: true });
   }
+}
+
+async function ytArgs(url, extra=[]) {
+  const prefix = YTDLP_PATH ? [] : ["-m", "yt_dlp"];
+  return [...prefix, "--cookies-from-browser", findBrowser(), "--js-runtimes", `node:${process.env.YOUMP3TUBE_NODE_RUNTIME || process.execPath}`, "--remote-components", "ejs:github", ...extra, url];
+}
+async function listPlaylist(url) {
+  const {stdout}=await runProcess(YTDLP_PATH || PYTHON_PATH, await ytArgs(url,["--flat-playlist","--dump-json","--no-warnings","--ignore-errors"]));
+  const raw=stdout.split(/\r?\n/).filter(Boolean).map(line=>{try{return JSON.parse(line)}catch{return null}}).filter(x=>x?.id);
+  const entries=raw.map((x,i)=>({id:String(x.id),title:String(x.title||x.fulltitle||x.alt_title||`Vídeo ${String(x.id)}`),url:x.url?.startsWith("http")?x.url:`https://www.youtube.com/watch?v=${x.id}`}));
+  if(!entries.length) throw new Error("Nenhuma música disponível foi encontrada nessa playlist."); return entries;
+}
+
+function startDownload(url,id,title,outputDirectory) {
+  const key=id || `${Date.now()}`;
+  downloads.set(key,{percent:0,status:"na fila",title});
+  downloadToMusic(url,key,title,outputDirectory).catch(error=>{ downloads.set(key,{percent:0,status:"erro",title,error:String(error)}); console.error(error); });
+  return {ok:true,id:key};
+}
+async function downloadToMusic(url,id,title,outputDirectory) {
+  const key=id; downloads.set(key,{percent:0,status:"baixando",title});
+  const targetDirectory = outputDirectory && typeof outputDirectory === "string" ? outputDirectory : DOWNLOAD_DIRECTORY;
+  await (await import("node:fs/promises")).mkdir(targetDirectory,{recursive:true});
+  const output=join(targetDirectory,`${sanitizeFileName(title)}.%(ext)s`);
+  const args=await ytArgs(url,["--newline","--extract-audio","--audio-format","mp3","--audio-quality","0","--ffmpeg-location",FFMPEG_PATH,"--no-warnings","--progress-template","download:PROGRESS:%(progress._percent_str)s","--output",output]);
+  return new Promise((resolve,reject)=>{const child=spawn(YTDLP_PATH||PYTHON_PATH,args,{stdio:["ignore","ignore","pipe"],env:{...process.env,PYTHONUNBUFFERED:"1",ELECTRON_RUN_AS_NODE:"1"}}); let err=""; const timer=setTimeout(()=>child.kill("SIGTERM"),CONVERSION_TIMEOUT_MS); child.stderr.on("data",b=>{const t=b.toString();err+=t;const m=t.match(/PROGRESS:\s*([\d.]+)%/);if(m) downloads.set(key,{percent:Math.max(0,Math.min(100,Number(m[1]))),status:"baixando",title});}); child.on("close",code=>{clearTimeout(timer);if(code===0){downloads.set(key,{percent:100,status:"concluído",title});resolve({ok:true,id:key,path:targetDirectory});}else{downloads.set(key,{percent:0,status:"erro",title});reject(new Error(err||"Falha no download."));}});child.on("error",reject);});
 }
 
 function runProcess(command, args) {

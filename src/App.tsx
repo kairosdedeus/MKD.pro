@@ -11,6 +11,7 @@ import { TEAM_TYPE_ROUTES } from "./lib/team-flow";
 import { YoutubeMiniplayer } from "./components/shared/YoutubeMiniplayer";
 import { useYoutubeMiniplayerStore } from "./stores/youtubeMiniplayerStore";
 import { audicaoService } from "./services/audicaoService";
+import { MAINTENANCE_MODE } from "./config/maintenance";
 
 function GlobalYoutubeMiniplayer() {
   const { url, title, close } = useYoutubeMiniplayerStore();
@@ -84,6 +85,11 @@ const GerencialAudicoesPage = lazy(() =>
 const AccessDeniedPage = lazy(() =>
   import("./pages/AccessDeniedPage").then((m) => ({
     default: m.AccessDeniedPage,
+  })),
+);
+const MaintenancePage = lazy(() =>
+  import("./pages/MaintenancePage").then((m) => ({
+    default: m.MaintenancePage,
   })),
 );
 
@@ -289,7 +295,11 @@ function App() {
             element={
               <ProtectedUsersRoute>
                 <Suspense fallback={<PageLoader />}>
-                  <UsersPage />
+                  {MAINTENANCE_MODE.userManagement ? (
+                    <MaintenancePage />
+                  ) : (
+                    <UsersPage />
+                  )}
                 </Suspense>
               </ProtectedUsersRoute>
             }
