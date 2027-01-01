@@ -310,6 +310,7 @@ class MainActivity : Activity() {
             addOption("--extract-audio")
             addOption("--audio-format", "mp3")
             addOption("--audio-quality", "0")
+            addOption("--embed-metadata")
             addOption("--print", "after_move:filepath")
             addOption("--output", "${outputDirectory.absolutePath}/$fileName")
         }
