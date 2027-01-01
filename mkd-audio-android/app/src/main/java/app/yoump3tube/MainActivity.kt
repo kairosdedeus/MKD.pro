@@ -1,11 +1,16 @@
 package app.yoump3tube
 
 import android.app.Activity
+import android.Manifest
+import android.content.ContentValues
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.provider.MediaStore
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
@@ -20,12 +25,14 @@ import com.yausername.youtubedl_android.YoutubeDLRequest
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val downloadPercent = Regex("""\[download]\s+(\d+(?:\.\d+)?)%""")
+    private val storagePermissionRequest = 1
 
     private lateinit var urlInput: EditText
     private lateinit var convertButton: Button
@@ -34,6 +41,7 @@ class MainActivity : Activity() {
     private lateinit var playlistInput: EditText
     private lateinit var playlistButton: Button
     private lateinit var playlistStatus: TextView
+    private var pendingConversionUrl: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -45,6 +53,24 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: android.content.Intent?) {
         super.onNewIntent(intent)
         applyIncomingUrl(intent?.data)
+    }
+
+    @Deprecated("Required for Android 9 and earlier storage access")
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != storagePermissionRequest) return
+
+        val url = pendingConversionUrl ?: return
+        pendingConversionUrl = null
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) {
+            convertVideo(url)
+        } else {
+            showStatus(getString(R.string.conversion_error), isError = true)
+        }
     }
 
     override fun onDestroy() {
@@ -178,6 +204,22 @@ class MainActivity : Activity() {
             return
         }
 
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            pendingConversionUrl = url
+            requestPermissions(
+                arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE),
+                storagePermissionRequest,
+            )
+            return
+        }
+
+        convertVideo(url)
+    }
+
+    private fun convertVideo(url: String) {
         setConverting(true)
         executor.execute {
             try {
@@ -334,17 +376,69 @@ class MainActivity : Activity() {
             }
         }
 
-        return response.out
+        val downloadedPath = response.out
             .lineSequence()
             .map(String::trim)
             .lastOrNull(String::isNotEmpty)
-            ?: outputDirectory.absolutePath
+            ?: throw IOException("O yt-dlp não retornou o caminho do MP3 gerado.")
+
+        return publishToDownloads(File(downloadedPath))
     }
 
-    private fun outputDirectory(): File = File(
-        Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-        "YouMp3Tube",
-    ).apply { mkdirs() }
+    private fun outputDirectory(): File {
+        val directory = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                "YouMp3Tube",
+            )
+        } else {
+            File(
+                getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: cacheDir,
+                "YouMp3Tube",
+            )
+        }
+        if (!directory.exists() && !directory.mkdirs()) {
+            throw IOException("Não foi possível criar a pasta temporária do download.")
+        }
+        return directory
+    }
+
+    private fun publishToDownloads(source: File): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return source.absolutePath
+        if (!source.isFile) throw IOException("O MP3 convertido não foi encontrado.")
+
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, source.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, "audio/mpeg")
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                "${Environment.DIRECTORY_DOWNLOADS}/YouMp3Tube",
+            )
+            put(MediaStore.MediaColumns.IS_PENDING, 1)
+        }
+        val destination = contentResolver.insert(
+            MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+            values,
+        ) ?: throw IOException("O Android não criou o arquivo em Downloads.")
+
+        try {
+            val output = contentResolver.openOutputStream(destination, "w")
+                ?: throw IOException("O Android não abriu o arquivo em Downloads.")
+            source.inputStream().use { input -> output.use(input::copyTo) }
+            val publishedValues = ContentValues().apply {
+                put(MediaStore.MediaColumns.IS_PENDING, 0)
+            }
+            if (contentResolver.update(destination, publishedValues, null, null) == 0) {
+                throw IOException("O Android não concluiu a gravação em Downloads.")
+            }
+        } catch (error: Throwable) {
+            contentResolver.delete(destination, null, null)
+            throw error
+        }
+
+        source.delete()
+        return "${Environment.DIRECTORY_DOWNLOADS}/YouMp3Tube/${source.name}"
+    }
 
     private fun watchUrl(videoId: String) = "https://www.youtube.com/watch?v=$videoId"
 
