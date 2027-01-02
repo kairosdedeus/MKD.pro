@@ -764,7 +764,7 @@ class MainActivity : Activity() {
     }
 
     private fun fetchPlaylistTracks(url: String): List<PlaylistTrack> {
-        val request = YoutubeDLRequest(url).apply {
+        val request = YoutubeDLRequest(playlistRequestUrl(url)).apply {
             addCookiesIfPresent()
             addOption("--flat-playlist")
             addOption("--dump-json")
@@ -782,6 +782,10 @@ class MainActivity : Activity() {
         return tracks.distinctBy { it.videoId }
     }
 
+    private fun playlistRequestUrl(url: String): String {
+        val listId = Uri.parse(url).getQueryParameter("list")
+        return if (listId.isNullOrBlank()) url else "https://www.youtube.com/playlist?list=$listId"
+    }
     private fun collectTracks(node: JSONObject, tracks: MutableList<PlaylistTrack>) {
         val entries = node.optJSONArray("entries")
         if (entries != null) {
@@ -812,6 +816,7 @@ class MainActivity : Activity() {
             addCookiesIfPresent()
             addOption("--no-playlist")
             addOption("--newline")
+            addOption("--progress")
             addOption("--concurrent-fragments", "8")
             addOption("--extract-audio")
             addOption("--audio-format", "mp3")
