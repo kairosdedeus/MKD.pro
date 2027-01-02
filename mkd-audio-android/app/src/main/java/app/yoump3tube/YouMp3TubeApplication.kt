@@ -14,6 +14,14 @@ class YouMp3TubeApplication : Application() {
 
         YoutubeDL.getInstance().init(this)
         FFmpeg.getInstance().init(this)
+        val updateStatus = YoutubeDL.getInstance().updateYoutubeDL(
+            this,
+            YoutubeDL.UpdateChannel.STABLE,
+        )
+        android.util.Log.i(
+            "YouMp3Tube",
+            "yt-dlp ${YoutubeDL.getInstance().version(this)}: $updateStatus",
+        )
         initialized = true
     }
 }

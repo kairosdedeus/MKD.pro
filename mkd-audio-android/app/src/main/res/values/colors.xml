@@ -6,4 +6,7 @@
     <color name="slate_400">#94A3B8</color>
     <color name="green_300">#86EFAC</color>
     <color name="red_200">#FECACA</color>
+    <color name="blue_500">#3B82F6</color>
+    <color name="navy_800">#1E3A5F</color>
+    <color name="green_900">#14532D</color>
 </resources>

@@ -1,28 +1,33 @@
 <resources>
     <string name="app_name">YouMp3Tube</string>
-    <string name="app_subtitle">Conversor simples de áudio</string>
-    <string name="converter_title">Converter para MP3</string>
-    <string name="converter_description">Cole um link autorizado do YouTube. O áudio será salvo na pasta Downloads/YouMp3Tube.</string>
-    <string name="link_label">Link do vídeo</string>
-    <string name="link_hint">https://www.youtube.com/watch?v=...</string>
-    <string name="convert_action">Converter para MP3</string>
+    <string name="app_subtitle">CONVERSOR DE ÁUDIO</string>
+    <string name="footer_version">YouMp3Tube v1.1.4</string>
+    <string name="ready_indicator">Pronto para baixar</string>
+    <string name="converter_title">Como deseja baixar?</string>
+    <string name="tab_single">Uma música</string>
+    <string name="tab_playlist">Playlist</string>
+    <string name="converter_description">Cole um link autorizado do YouTube. O áudio será salvo na pasta escolhida ou em Downloads/YouMp3Tube.</string>
+    <string name="playlist_description">Cole o link de uma playlist autorizada. Escolha as músicas, a pasta de destino e acompanhe cada download de 0 a 100%.</string>
+    <string name="link_label_music">Link da música</string>
+    <string name="link_label_playlist">Link da playlist</string>
+    <string name="link_hint">https://www.youtube.com/watch?v=…</string>
+    <string name="playlist_link_hint">https://www.youtube.com/playlist?list=…</string>
+    <string name="convert_action">Baixar música</string>
+    <string name="open_tracks_action">Abrir músicas</string>
     <string name="converting">Convertendo o áudio…</string>
+    <string name="loading_tracks">Carregando…</string>
+    <string name="connecting_playlist">Conectando ao YouTube e carregando a playlist…</string>
     <string name="ready">MP3 salvo em:\n%1$s</string>
     <string name="invalid_link">Informe um link válido do YouTube.</string>
     <string name="initialization_error">Não foi possível preparar o conversor.</string>
     <string name="conversion_error">Não foi possível converter este vídeo. Verifique o link e tente novamente.</string>
     <string name="legal_notice">Use somente conteúdo próprio, licenciado ou autorizado pelo titular.</string>
-    <string name="playlist_title">Baixar playlist</string>
-    <string name="playlist_description">Cole o link de uma playlist autorizada. Escolha as músicas e acompanhe cada download de 0 a 100%. Os MP3 ficam em Downloads/YouMp3Tube.</string>
-    <string name="playlist_link_label">Link da playlist</string>
-    <string name="playlist_link_hint">https://www.youtube.com/playlist?list=...</string>
-    <string name="load_playlist">Carregar músicas</string>
-    <string name="loading_playlist">Carregando músicas…</string>
     <string name="invalid_playlist">Informe o link de uma playlist do YouTube.</string>
     <string name="empty_playlist">Nenhuma música encontrada nessa playlist.</string>
     <string name="playlist_error">Não foi possível ler essa playlist. Verifique o link e tente novamente.</string>
-    <string name="playlist_dialog_title">Músicas da playlist</string>
+    <string name="tracks_count">%1$d músicas</string>
     <string name="select_all">Selecionar todas</string>
+    <string name="deselect_all">Desmarcar todas</string>
     <string name="download_selected">Baixar selecionadas (%1$d)</string>
     <string name="downloading_playlist">Baixando…</string>
     <string name="select_one">Selecione ao menos uma música.</string>
@@ -31,7 +36,9 @@
     <string name="track_saved">Salvo</string>
     <string name="track_failed">Não foi possível baixar</string>
     <string name="untitled_track">Música sem título</string>
-    <string name="playlist_summary">%1$d salvas, %2$d com falha.\nPasta: Downloads/YouMp3Tube</string>
-    <string name="playlist_done">Concluído</string>
-    <string name="close">Fechar</string>
+    <string name="playlist_summary">%1$d salvas, %2$d com falha.\nPasta: %3$s</string>
+    <string name="folder_title">Pasta para salvar</string>
+    <string name="choose_folder">Escolher pasta</string>
+    <string name="open_folder">Abrir pasta</string>
+    <string name="folder_open_failed">Não foi possível abrir o gerenciador de arquivos.</string>
 </resources>
