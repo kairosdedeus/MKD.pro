@@ -29,6 +29,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
+import com.yausername.youtubedl_android.YoutubeDLResponse
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -74,6 +75,7 @@ class MainActivity : Activity() {
     private lateinit var playlistSummary: TextView
 
     private val rows = mutableListOf<TrackRow>()
+    private val authProvider by lazy { (application as YouMp3TubeApplication).authProvider }
     private var syncingChecks = false
     private var playlistMode = false
     private var downloadingPlaylist = false
@@ -86,6 +88,7 @@ class MainActivity : Activity() {
         setContentView(createContentView())
         refreshFolderLabel()
         applyIncomingUrl(intent?.data)
+        authProvider.attach(this)
         executor.execute {
             try {
                 (application as YouMp3TubeApplication).ensureConverterInitialized()
@@ -135,6 +138,7 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        authProvider.attach(null)
         executor.shutdownNow()
         super.onDestroy()
     }
@@ -759,20 +763,57 @@ class MainActivity : Activity() {
         return if (file.isFile && file.length() > 0) file else null
     }
 
-    private fun YoutubeDLRequest.addCookiesIfPresent() {
-        cookiesFile()?.let { addOption("--cookies", it.absolutePath) }
+    /** OAuth2 tem precedência; cookies manuais apenas como fallback. */
+    private fun YoutubeDLRequest.addAuthOptions(token: String?) {
+        if (token != null) {
+            addOption("--add-header", "Authorization:Bearer $token")
+        } else {
+            cookiesFile()?.let { addOption("--cookies", it.absolutePath) }
+        }
+    }
+
+    /**
+     * Executa uma chamada yt-dlp com o token OAuth2 da conta Google. Se o yt-dlp
+     * reclamar de autenticação, invalida o token, renova e tenta mais uma vez.
+     */
+    private fun executeWithAuthRetry(
+        buildRequest: (String?) -> YoutubeDLRequest,
+        runRequest: (YoutubeDLRequest) -> YoutubeDLResponse,
+    ): YoutubeDLResponse {
+        val token = authProvider.getToken()
+        return try {
+            runRequest(buildRequest(token))
+        } catch (error: Throwable) {
+            if (token == null || !isAuthenticationFailure(error)) throw error
+            android.util.Log.i("YouMp3Tube", "yt-dlp falhou por autenticação; renovando token")
+            authProvider.invalidateToken()
+            val refreshed = authProvider.getToken()
+            if (refreshed == null || refreshed == token) throw error
+            runRequest(buildRequest(refreshed))
+        }
+    }
+
+    private fun isAuthenticationFailure(error: Throwable): Boolean {
+        val message = error.message ?: return false
+        return message.contains("Sign in") ||
+            message.contains("not a bot") ||
+            message.contains("401")
     }
 
     private fun fetchPlaylistTracks(url: String): List<PlaylistTrack> {
-        val request = YoutubeDLRequest(playlistRequestUrl(url)).apply {
-            addCookiesIfPresent()
-            addOption("--flat-playlist")
-            addOption("--dump-json")
-            addOption("--ignore-errors")
-            addOption("--no-warnings")
-            addOption("--no-color")
-        }
-        val response = YoutubeDL.getInstance().execute(request)
+        val response = executeWithAuthRetry(
+            buildRequest = { token ->
+                YoutubeDLRequest(playlistRequestUrl(url)).apply {
+                    addAuthOptions(token)
+                    addOption("--flat-playlist")
+                    addOption("--dump-json")
+                    addOption("--ignore-errors")
+                    addOption("--no-warnings")
+                    addOption("--no-color")
+                }
+            },
+            runRequest = { request -> YoutubeDL.getInstance().execute(request) },
+        )
         val tracks = mutableListOf<PlaylistTrack>()
         response.out.lineSequence().forEach { line ->
             val trimmed = line.trim()
@@ -812,38 +853,43 @@ class MainActivity : Activity() {
         onProgress: ((percent: Int, detail: String) -> Unit)? = null,
     ): String {
         val outputDirectory = outputDirectory()
-        val request = YoutubeDLRequest(url).apply {
-            addCookiesIfPresent()
-            addOption("--no-playlist")
-            addOption("--newline")
-            addOption("--progress")
-            addOption("--concurrent-fragments", "8")
-            addOption("--extract-audio")
-            addOption("--audio-format", "mp3")
-            addOption("--audio-quality", "0")
-            addOption("--embed-metadata")
-            addOption("--print", "after_move:filepath")
-            addOption("--output", "${outputDirectory.absolutePath}/$fileName")
-        }
-
-        val response = if (onProgress == null) {
-            YoutubeDL.getInstance().execute(request)
-        } else {
-            YoutubeDL.getInstance().execute(request) { progress, _, line ->
-                val matched = downloadPercent.find(line)?.groupValues?.get(1)?.toFloatOrNull()
-                val percent = (matched ?: progress).roundToInt().coerceIn(0, 100)
-                val converting = line.contains("[ExtractAudio]") ||
-                    line.contains("[ffmpeg]") ||
-                    line.contains("Deleting original")
-                onProgress(
-                    if (converting) 100 else percent,
-                    getString(
-                        if (converting) R.string.track_converting else R.string.track_downloading,
-                        percent,
-                    ),
-                )
-            }
-        }
+        val response = executeWithAuthRetry(
+            buildRequest = { token ->
+                YoutubeDLRequest(url).apply {
+                    addAuthOptions(token)
+                    addOption("--no-playlist")
+                    addOption("--newline")
+                    addOption("--progress")
+                    addOption("--concurrent-fragments", "8")
+                    addOption("--extract-audio")
+                    addOption("--audio-format", "mp3")
+                    addOption("--audio-quality", "0")
+                    addOption("--embed-metadata")
+                    addOption("--print", "after_move:filepath")
+                    addOption("--output", "${outputDirectory.absolutePath}/$fileName")
+                }
+            },
+            runRequest = { request ->
+                if (onProgress == null) {
+                    YoutubeDL.getInstance().execute(request)
+                } else {
+                    YoutubeDL.getInstance().execute(request) { progress, _, line ->
+                        val matched = downloadPercent.find(line)?.groupValues?.get(1)?.toFloatOrNull()
+                        val percent = (matched ?: progress).roundToInt().coerceIn(0, 100)
+                        val converting = line.contains("[ExtractAudio]") ||
+                            line.contains("[ffmpeg]") ||
+                            line.contains("Deleting original")
+                        onProgress(
+                            if (converting) 100 else percent,
+                            getString(
+                                if (converting) R.string.track_converting else R.string.track_downloading,
+                                percent,
+                            ),
+                        )
+                    }
+                }
+            },
+        )
 
         val downloadedPath = response.out
             .lineSequence()
