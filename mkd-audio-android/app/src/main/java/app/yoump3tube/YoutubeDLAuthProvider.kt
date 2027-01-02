@@ -3,12 +3,13 @@ package app.yoump3tube
 import android.accounts.Account
 import android.accounts.AccountManager
 import android.accounts.AccountsException
+import android.accounts.AuthenticatorException
 import android.app.Activity
 import android.content.Context
-import android.os.Bundle
 import android.util.Log
 import java.io.IOException
 import java.lang.ref.WeakReference
+
 
 /**
  * Autenticação OAuth2 silenciosa com a conta Google já presente no dispositivo.
@@ -18,7 +19,14 @@ import java.lang.ref.WeakReference
 class YoutubeDLAuthProvider(context: Context) {
     private val appContext = context.applicationContext
     private val accountManager = AccountManager.get(appContext)
+    private val preferences = appContext.getSharedPreferences("yoump3tube", Context.MODE_PRIVATE)
     private var activityReference: WeakReference<Activity>? = null
+
+    /** Conta escolhida pelo usuário no seletor do sistema, sobrevive a reinstalações de processo. */
+    @Volatile
+    private var selectedAccountName: String? =
+        preferences.getString(SELECTED_ACCOUNT_KEY, null)
+
 
     @Volatile
     private var cachedToken: String? = null
@@ -66,11 +74,32 @@ class YoutubeDLAuthProvider(context: Context) {
         Log.i(TAG, "Token OAuth2 invalidado para renovação")
     }
 
+    /** True quando o Play Services já expõe a conta Google ao app. */
+    fun hasGoogleAccount(): Boolean {
+        val accounts = accountManager.getAccountsByType(GOOGLE_ACCOUNT_TYPE)
+        Log.i(TAG, "Contas Google visíveis: ${accounts.size}")
+        return accounts.isNotEmpty()
+    }
+
+    /** Guarda a conta escolhida no seletor do sistema e descarta caches do token anterior. */
+    fun adoptSelectedAccount(name: String?) {
+        val trimmed = name?.trim().orEmpty()
+        if (trimmed.isBlank()) return
+        selectedAccountName = trimmed
+        preferences.edit().putString(SELECTED_ACCOUNT_KEY, trimmed).apply()
+        cachedToken = null
+    }
+
     private fun googleAccount(): Account? {
         val accounts = accountManager.getAccountsByType(GOOGLE_ACCOUNT_TYPE)
         Log.i(TAG, "Contas Google visíveis: ${accounts.size}")
-        return accounts.firstOrNull()
+        accounts.firstOrNull()?.let { return it }
+        val selected = selectedAccountName
+        if (selected.isNullOrBlank()) return null
+        Log.i(TAG, "Usando conta Google escolhida pelo usuário: $selected")
+        return Account(selected, GOOGLE_ACCOUNT_TYPE)
     }
+
 
     private fun requestToken(allowUi: Boolean): String? {
         val account = googleAccount()
@@ -80,19 +109,9 @@ class YoutubeDLAuthProvider(context: Context) {
         }
         Log.i(TAG, "Conta Google selecionada: ${account.name}")
         return try {
-            val activity = if (allowUi) activityReference?.get() else null
-            val future = accountManager.getAuthToken(
-                account,
-                AUTH_TOKEN_TYPE,
-                null as Bundle?,
-                activity,
-                { result ->
-                    Log.i(TAG, "AccountManager respondeu: ${result?.result?.getInt(AccountManager.KEY_ERROR_CODE) ?: 0}")
-                },
-                null,
-            )
-            val token = future.result
-                ?.getString(AccountManager.KEY_AUTHTOKEN)
+            // blockingGetAuthToken mantém a falha do autenticador na thread
+            // chamadora; o caminho com callback entrega o erro na main thread.
+            val token = accountManager.blockingGetAuthToken(account, AUTH_TOKEN_TYPE, allowUi)
                 ?.removePrefix("oauth2:")
                 ?.takeIf(String::isNotBlank)
             if (token != null) {
@@ -104,6 +123,13 @@ class YoutubeDLAuthProvider(context: Context) {
                 invalidateKnownToken()
             }
             token
+        } catch (unregistered: AuthenticatorException) {
+            Log.i(
+                TAG,
+                "Play Services recusou o token OAuth2 para este app: ${unregistered.message}",
+            )
+            invalidateKnownToken()
+            null
         } catch (canceled: android.accounts.OperationCanceledException) {
             Log.i(TAG, "Permissão de conta Google negada pelo usuário")
             invalidateKnownToken()
@@ -134,6 +160,7 @@ class YoutubeDLAuthProvider(context: Context) {
     companion object {
         private const val TAG = "YouMp3Tube"
         private const val GOOGLE_ACCOUNT_TYPE = "com.google"
+        private const val SELECTED_ACCOUNT_KEY = "google_account_name"
         private const val AUTH_TOKEN_TYPE =
             "oauth2:https://www.googleapis.com/auth/youtube.readonly"
     }

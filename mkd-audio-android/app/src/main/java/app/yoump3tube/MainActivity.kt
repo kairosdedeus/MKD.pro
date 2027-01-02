@@ -1,6 +1,7 @@
 package app.yoump3tube
 
 import android.Manifest
+import android.accounts.AccountManager
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ContentValues
@@ -53,8 +54,10 @@ class MainActivity : Activity() {
     private val storagePermissionRequest = 1
     private val folderPickerRequest = 2
     private val accountsPermissionRequest = 3
+    private val accountPickerRequest = 4
     private val preferences by lazy { getSharedPreferences("yoump3tube", MODE_PRIVATE) }
     private val folderPreferenceKey = "destination_tree_uri"
+    private val accountPickerDoneKey = "google_account_picker_done"
 
     private lateinit var urlInput: EditText
     private lateinit var convertButton: Button
@@ -97,6 +100,7 @@ class MainActivity : Activity() {
             } catch (error: Exception) {
                 android.util.Log.e("YouMp3Tube", "Converter initialization failed", error)
             }
+            requestAccountSelectionIfNeeded()
         }
     }
 
@@ -132,6 +136,15 @@ class MainActivity : Activity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == accountPickerRequest) {
+            preferences.edit().putBoolean(accountPickerDoneKey, true).apply()
+            val accountName = data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+            if (!accountName.isNullOrBlank()) {
+                authProvider.adoptSelectedAccount(accountName)
+                executor.execute { authProvider.getToken(allowUi = true) }
+            }
+            return
+        }
         if (requestCode != folderPickerRequest || resultCode != RESULT_OK) return
         val treeUri = data?.data ?: return
         try {
@@ -471,6 +484,32 @@ class MainActivity : Activity() {
             arrayOf(Manifest.permission.GET_ACCOUNTS),
             accountsPermissionRequest,
         )
+    }
+
+    /**
+     * Quando o Play Services não expõe a conta Google ao app, o seletor de
+     * contas do sistema concede visibilidade e entrega a conta escolhida.
+     */
+    private fun requestAccountSelectionIfNeeded() {
+        if (authProvider.hasGoogleAccount()) return
+        if (preferences.getBoolean(accountPickerDoneKey, false)) return
+        runOnUiThread {
+            val intent = AccountManager.newChooseAccountIntent(
+                null,
+                null,
+                arrayOf("com.google"),
+                null,
+                null,
+                null,
+                null,
+            )
+            try {
+                startActivityForResult(intent, accountPickerRequest)
+            } catch (error: ActivityNotFoundException) {
+                android.util.Log.i("YouMp3Tube", "Seletor de contas indisponível", error)
+                preferences.edit().putBoolean(accountPickerDoneKey, true).apply()
+            }
+        }
     }
 
     private fun convertVideo(url: String) {
