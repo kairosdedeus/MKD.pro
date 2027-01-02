@@ -2,10 +2,12 @@ package app.yoump3tube
 
 import android.accounts.Account
 import android.accounts.AccountManager
+import android.accounts.AccountsException
 import android.app.Activity
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import java.io.IOException
 import java.lang.ref.WeakReference
 
 /**
@@ -21,14 +23,21 @@ class YoutubeDLAuthProvider(context: Context) {
     @Volatile
     private var cachedToken: String? = null
 
+    /** Último token emitido, mantido mesmo depois do cache ser limpo. */
+    @Volatile
+    private var lastKnownToken: String? = null
+
     fun attach(activity: Activity?) {
         activityReference = activity?.let(::WeakReference)
     }
 
-    /** Pré-carrega o token em background, sem nenhuma interface para o usuário. */
+    /**
+     * Pré-carrega o token em background na primeira abertura, permitindo o
+     * consentimento do Android (uma única vez); depois disso roda silencioso.
+     */
     fun warmUp() {
         try {
-            requestToken(allowUi = false)
+            requestToken(allowUi = true)
         } catch (error: Throwable) {
             Log.i(TAG, "OAuth2 warm-up falhou: ${error.message}")
         }
@@ -37,24 +46,31 @@ class YoutubeDLAuthProvider(context: Context) {
     /**
      * Retorna o token OAuth2 em cache ou solicita um novo (bloqueante; chamar
      * fora da main thread). Retorna null quando não há conta Google acessível
-     * ou o usuário negou a permissão.
+     * ou o usuário negou a permissão. Renovações devem usar allowUi = false.
      */
     @Synchronized
-    fun getToken(): String? {
+    fun getToken(allowUi: Boolean = true): String? {
         cachedToken?.let { return it }
-        return requestToken(allowUi = true)
+        return requestToken(allowUi)
     }
 
     fun invalidateToken() {
-        val token = cachedToken ?: return
+        val token = cachedToken ?: lastKnownToken
         cachedToken = null
+        lastKnownToken = null
+        if (token == null) {
+            Log.i(TAG, "Sem token conhecido para invalidar no AccountManager")
+            return
+        }
         accountManager.invalidateAuthToken(GOOGLE_ACCOUNT_TYPE, token)
         Log.i(TAG, "Token OAuth2 invalidado para renovação")
     }
 
-    private fun googleAccount(): Account? =
-        accountManager.getAccountsByType(GOOGLE_ACCOUNT_TYPE).firstOrNull()
-            ?: accountManager.accounts.firstOrNull { it.type == GOOGLE_ACCOUNT_TYPE }
+    private fun googleAccount(): Account? {
+        val accounts = accountManager.getAccountsByType(GOOGLE_ACCOUNT_TYPE)
+        Log.i(TAG, "Contas Google visíveis: ${accounts.size}")
+        return accounts.firstOrNull()
+    }
 
     private fun requestToken(allowUi: Boolean): String? {
         val account = googleAccount()
@@ -62,6 +78,7 @@ class YoutubeDLAuthProvider(context: Context) {
             Log.i(TAG, "Nenhuma conta Google disponível para autenticação")
             return null
         }
+        Log.i(TAG, "Conta Google selecionada: ${account.name}")
         return try {
             val activity = if (allowUi) activityReference?.get() else null
             val future = accountManager.getAuthToken(
@@ -80,15 +97,38 @@ class YoutubeDLAuthProvider(context: Context) {
                 ?.takeIf(String::isNotBlank)
             if (token != null) {
                 cachedToken = token
+                lastKnownToken = token
                 Log.i(TAG, "OAuth2 token obtido")
             } else {
                 Log.i(TAG, "AccountManager não retornou token OAuth2")
+                invalidateKnownToken()
             }
             token
+        } catch (canceled: android.accounts.OperationCanceledException) {
+            Log.i(TAG, "Permissão de conta Google negada pelo usuário")
+            invalidateKnownToken()
+            null
+        } catch (error: AccountsException) {
+            Log.i(TAG, "AccountManager falhou ao emitir token OAuth2: ${error.message}")
+            invalidateKnownToken()
+            null
+        } catch (error: IOException) {
+            Log.i(TAG, "AccountManager indisponível ao emitir token OAuth2: ${error.message}")
+            invalidateKnownToken()
+            null
         } catch (error: Throwable) {
             Log.i(TAG, "OAuth2 falhou: ${error.message}")
             null
         }
+    }
+
+    /** Invalida o token atual junto ao AccountManager mesmo quando o cache está vazio. */
+    private fun invalidateKnownToken() {
+        val token = lastKnownToken ?: return
+        lastKnownToken = null
+        cachedToken = null
+        accountManager.invalidateAuthToken(GOOGLE_ACCOUNT_TYPE, token)
+        Log.i(TAG, "Token OAuth2 comprometido invalidado no AccountManager")
     }
 
     companion object {

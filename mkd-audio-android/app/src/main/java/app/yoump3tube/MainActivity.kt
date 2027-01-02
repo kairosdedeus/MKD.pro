@@ -52,6 +52,7 @@ class MainActivity : Activity() {
     private val downloadPercent = Regex("""\[download]\s+(\d+(?:\.\d+)?)%""")
     private val storagePermissionRequest = 1
     private val folderPickerRequest = 2
+    private val accountsPermissionRequest = 3
     private val preferences by lazy { getSharedPreferences("yoump3tube", MODE_PRIVATE) }
     private val folderPreferenceKey = "destination_tree_uri"
 
@@ -89,6 +90,7 @@ class MainActivity : Activity() {
         refreshFolderLabel()
         applyIncomingUrl(intent?.data)
         authProvider.attach(this)
+        requestAccountsPermissionIfNeeded()
         executor.execute {
             try {
                 (application as YouMp3TubeApplication).ensureConverterInitialized()
@@ -110,6 +112,13 @@ class MainActivity : Activity() {
         grantResults: IntArray,
     ) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == accountsPermissionRequest) {
+            android.util.Log.i(
+                "YouMp3Tube",
+                "GET_ACCOUNTS concedido: ${grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED}",
+            )
+            return
+        }
         if (requestCode != storagePermissionRequest) return
 
         val url = pendingConversionUrl ?: return
@@ -449,6 +458,21 @@ class MainActivity : Activity() {
         convertVideo(url)
     }
 
+    private fun requestAccountsPermissionIfNeeded() {
+        // GET_ACCOUNTS é perigosa apenas até o Android 9; em Android 10+
+        // a listagem depende da visibilidade concedida pelo autenticador.
+        if (Build.VERSION.SDK_INT > Build.VERSION_CODES.P) return
+        if (checkSelfPermission(Manifest.permission.GET_ACCOUNTS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            return
+        }
+        requestPermissions(
+            arrayOf(Manifest.permission.GET_ACCOUNTS),
+            accountsPermissionRequest,
+        )
+    }
+
     private fun convertVideo(url: String) {
         setConverting(true)
         executor.execute {
@@ -768,13 +792,21 @@ class MainActivity : Activity() {
         if (token != null) {
             addOption("--add-header", "Authorization:Bearer $token")
         } else {
-            cookiesFile()?.let { addOption("--cookies", it.absolutePath) }
+            val cookies = cookiesFile()
+            if (cookies != null) {
+                android.util.Log.i("YouMp3Tube", "OAuth2 ausente; usando cookies em ${cookies.absolutePath}")
+                addOption("--cookies", cookies.absolutePath)
+            } else {
+                android.util.Log.i("YouMp3Tube", "OAuth2 e cookies ausentes; requisição anônima")
+            }
         }
     }
 
     /**
      * Executa uma chamada yt-dlp com o token OAuth2 da conta Google. Se o yt-dlp
-     * reclamar de autenticação, invalida o token, renova e tenta mais uma vez.
+     * reclamar de autenticação (ou a aquisição do token falhou e a chamada caiu
+     * no caminho anônimo), invalida o token, renova em silêncio e tenta uma
+     * única vez mais.
      */
     private fun executeWithAuthRetry(
         buildRequest: (String?) -> YoutubeDLRequest,
@@ -784,20 +816,22 @@ class MainActivity : Activity() {
         return try {
             runRequest(buildRequest(token))
         } catch (error: Throwable) {
-            if (token == null || !isAuthenticationFailure(error)) throw error
+            if (!isAuthenticationFailure(error)) throw error
             android.util.Log.i("YouMp3Tube", "yt-dlp falhou por autenticação; renovando token")
             authProvider.invalidateToken()
-            val refreshed = authProvider.getToken()
-            if (refreshed == null || refreshed == token) throw error
+            val refreshed = authProvider.getToken(allowUi = false)
+            if (refreshed == null && token == null) throw error
             runRequest(buildRequest(refreshed))
         }
     }
 
     private fun isAuthenticationFailure(error: Throwable): Boolean {
-        val message = error.message ?: return false
-        return message.contains("Sign in") ||
+        val message = error.message?.lowercase() ?: return false
+        return message.contains("sign in") ||
             message.contains("not a bot") ||
-            message.contains("401")
+            message.contains("401") ||
+            message.contains("unauthorized") ||
+            message.contains("login required")
     }
 
     private fun fetchPlaylistTracks(url: String): List<PlaylistTrack> {
